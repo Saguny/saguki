@@ -25,8 +25,7 @@ Future<void> speak(String text, String lang) async {
     // setLanguage alone can leave the default (e.g. Japanese) voice selected, which reads
     // Chinese with Japanese readings. Pick an exact-locale voice explicitly.
     final voices = await _tts.getVoices as List? ?? const [];
-    String norm(Object? s) => '$s'.toLowerCase().replaceAll('_', '-');
-    final v = voices.cast<Map>().where((v) => norm(v['locale']) == norm(loc)).firstOrNull;
+    final v = pickVoice(voices.cast<Map>().toList(), lang);
     if (v != null) await _tts.setVoice({'name': '${v['name']}', 'locale': '${v['locale']}'});
     // Chinese is hard to follow at the Japanese-tuned default pace.
     await _tts.setSpeechRate(prefNum('ttsRate', 0.5) * (lang.startsWith('zh') ? 0.8 : 1));

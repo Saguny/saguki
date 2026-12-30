@@ -60,6 +60,7 @@ Locale? localeFor(String? lang) => switch (lang) {
       'zh-Hant' => const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW'),
       'zh-Hans' => const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans', countryCode: 'CN'),
       'ko' => const Locale('ko', 'KR'),
+      'ru' => const Locale('ru', 'RU'),
       _ => null,
     };
 
