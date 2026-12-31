@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart' hide Card;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saguki/db.dart';
@@ -80,6 +81,45 @@ void main() {
 
     expect(await swipe(-400), 1);
     expect(await swipe(400), 3); // new card, ordinary speed → Good
+    await tester.runAsync(() => db.close());
+  });
+
+  testWidgets('a revealed card has a button (and R) to hear the word again', (tester) async {
+    final spoken = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('flutter_tts'), (c) async {
+      if (c.method == 'speak') spoken.add('${c.arguments is Map ? c.arguments['text'] : c.arguments}');
+      return c.method == 'getVoices' ? <Object?>[] : 1;
+    });
+    db = AppDb(NativeDatabase.memory());
+    await tester.runAsync(() async {
+      await db.into(db.decks).insert(DecksCompanion.insert(id: const Value('d'), name: 'RU', language: const Value('ru')));
+      await db.saveNote(const NotesCompanion(deckId: Value('d'), term: Value('привет')));
+    });
+    final deck = await tester.runAsync(() => db.select(db.decks).getSingle());
+    await tester.pumpWidget(MaterialApp(home: ReviewPage(deck!)));
+    Future<void> settle() async {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 40)));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+
+    for (var i = 0; i < 20 && find.byType(RubyText).evaluate().isEmpty; i++) {
+      await settle();
+    }
+    final button = find.byIcon(Icons.volume_up_outlined);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await settle();
+    expect(button, findsNothing); // not before the reveal: it would give the reading away
+    expect(spoken, isEmpty);
+    await tester.tap(find.byType(RubyText));
+    await settle();
+    expect(spoken, ['привет']); // read on reveal
+    await settle(); // the card has turned over
+    await tester.tap(button);
+    await settle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await settle();
+    expect(spoken, ['привет', 'привет', 'привет']);
+    expect((await tester.runAsync(() => db.select(db.reviewLogs).get())), isEmpty); // listening isn't an answer
     await tester.runAsync(() => db.close());
   });
 }

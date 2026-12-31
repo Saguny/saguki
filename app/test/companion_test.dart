@@ -28,6 +28,7 @@ void main() {
     await log(daysAgo(1));
     expect(await state(), (3, 1, 0, 1, 2));
     expect((await loadZeroLogs()).words, [{'t': '謝謝', 'm': 'thank you'}]);
+    expect((await loadZeroLogs()).wordsRu, isEmpty); // she asks about Russian words only in Russian
     await db.close();
   });
 }

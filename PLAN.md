@@ -70,6 +70,7 @@ Language codes are BCP‑47: `ja`, `zh-Hant`, `zh-Hans`, `ko`, `ru`, …
 - **Font locale.** This is critical. Because of Han unification, the same codepoint (直, 骨, 角) has different glyphs in JP and TC. Every CJK `Text` gets `locale:` set, so Japanese never renders with Chinese glyphs or the other way round.
 - **Pronunciation format:** furigana above the term for `ja`, zhuyin or pinyin (your choice per deck) for `zh-Hant`.
 - **TTS voice:** ja-JP, zh-TW or ru-RU, with speed set per language in the profile.
+- **Zero's language:** Chinese or Russian, switched on her tab (`zeroLang` pref). Lines in `lines.js` / `lines_ru.js` (same order), clips made by `app/tool/zero_voice.py` (Chinese) and `zero_voice_ru.py` (Russian, a designed voice).
 - **Quick switch:** a language pill bar at the top of Home and Stats (`All · 日本語 · 繁體中文`). It filters decks, the due count, the heatmap, and stats. It is one tap, and the app remembers your last choice.
 
 **Phase 4 bonus: dictionary autofill.** Type a term and the term, pronunciation, and English get filled from **JMdict** (JP) and **CC‑CEDICT** (zh), both free (CC BY-SA). They are loaded into Postgres on the server. This needs a connection; offline you type the fields by hand.

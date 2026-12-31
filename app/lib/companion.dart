@@ -14,12 +14,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
 import 'db.dart';
+import 'profile.dart' show pref, prefs;
 import 'theme.dart';
 
-typedef ZeroLogs = ({int total, int today, int missed, int again, int streak, List<Map<String, String>> words});
+typedef ZeroLogs = ({int total, int today, int missed, int again, int streak, List<Map<String, String>> words, List<Map<String, String>> wordsRu});
 
 /// All reviews, today's (after the rollover hour) and how many of those were Again, whole days skipped
-/// before today, the streak, and Mandarin words you studied lately (for her quizzes and callbacks).
+/// before today, the streak, and Mandarin and Russian words you studied lately (for her quizzes and callbacks:
+/// she only uses the ones in the language she's speaking).
 Future<ZeroLogs> loadZeroLogs() async {
   final today = dayStart();
   final r = (await db.customSelect(
@@ -46,19 +48,24 @@ Future<ZeroLogs> loadZeroLogs() async {
       d = d.subtract(const Duration(days: 1))) {
     streak++;
   }
-  final words = await db.customSelect(
-    'SELECT n.term AS t, n.meaning AS m FROM review_logs l JOIN cards c ON c.id = l.card_id '
-    'JOIN notes n ON n.id = c.note_id JOIN decks k ON k.id = n.deck_id '
-    "WHERE l.deleted = 0 AND n.deleted = 0 AND n.meaning != '' AND k.language LIKE 'zh%' "
-    'GROUP BY n.id ORDER BY MAX(l.reviewed_at) DESC LIMIT 12',
-  ).get();
+  Future<List<Map<String, String>>> words(String lang) async => [
+        for (final w in await db.customSelect(
+          'SELECT n.term AS t, n.meaning AS m FROM review_logs l JOIN cards c ON c.id = l.card_id '
+          'JOIN notes n ON n.id = c.note_id JOIN decks k ON k.id = n.deck_id '
+          "WHERE l.deleted = 0 AND n.deleted = 0 AND n.meaning != '' AND k.language LIKE ?1 "
+          'GROUP BY n.id ORDER BY MAX(l.reviewed_at) DESC LIMIT 12',
+          variables: [Variable('$lang%')],
+        ).get())
+          {'t': w.read<String>('t'), 'm': w.read<String>('m')},
+      ];
   return (
     total: r.read<int>('n'),
     today: r.read<int?>('t') ?? 0,
     missed: gap > 1 ? gap - 1 : 0,
     again: r.read<int?>('a') ?? 0,
     streak: streak,
-    words: [for (final w in words) {'t': w.read<String>('t'), 'm': w.read<String>('m')}],
+    words: await words('zh'),
+    wordsRu: await words('ru'),
   );
 }
 
@@ -120,10 +127,10 @@ class _CompanionPageState extends State<CompanionPage> {
   void _push() {
     final l = _logs;
     if (!_loaded || l == null) return;
-    final now = DateTime.now();
+    final now = DateTime.now(), lang = pref('zeroLang', 'zh');
     final state = {
       'total': l.total, 'today': l.today, 'missed': l.missed, 'due': _due,
-      'again': l.again, 'streak': l.streak, 'words': l.words,
+      'again': l.again, 'streak': l.streak, 'words': lang == 'ru' ? l.wordsRu : l.words, 'lang': lang,
       'hour': now.hour, 'day': dayStart(now).toIso8601String(),
       'accent': '#${(C.accent.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
     };
@@ -159,7 +166,19 @@ class _CompanionPageState extends State<CompanionPage> {
                     // never reach the page. The page is overflow:hidden and doesn't scroll anyway.
                     overScrollMode: OverScrollMode.NEVER,
                   ),
-                  onWebViewCreated: (c) => _web = c,
+                  onWebViewCreated: (c) {
+                    _web = c;
+                    // The language pill on her page. Set right away too, so a push before the write lands doesn't undo it.
+                    c.addJavaScriptHandler(
+                      handlerName: 'zeroLang',
+                      callback: (a) {
+                        final v = a.firstOrNull == 'ru' ? 'ru' : 'zh';
+                        prefs.value = {...prefs.value, 'zeroLang': v};
+                        db.setPref('zeroLang', v);
+                        _push();
+                      },
+                    );
+                  },
                   onLoadStop: (c, _) {
                     _loaded = true;
                     // Before the first push: if you left her tab mid-load, she mustn't greet you from the background.

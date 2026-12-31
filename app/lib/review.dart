@@ -136,7 +136,7 @@ class _ReviewPageState extends State<ReviewPage> with TickerProviderStateMixin {
       _next = preview(deck, c.card);
     });
     _flip.forward(from: 0);
-    if (prefOn('autoPlay')) speak(c.note.term, _lang(c.note));
+    if (prefOn('autoPlay')) _listen();
   }
 
   Future<void> _rate(int rating) async {
@@ -172,6 +172,12 @@ class _ReviewPageState extends State<ReviewPage> with TickerProviderStateMixin {
 
   String _lang(Note n) => detectLang(n.term, fallback: deck.language);
 
+  /// Reads the word aloud (again). Only once revealed: before that it would give the reading away.
+  void _listen() {
+    final c = _cur;
+    if (c != null && _revealed) speak(c.note.term, _lang(c.note));
+  }
+
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
@@ -198,6 +204,8 @@ class _ReviewPageState extends State<ReviewPage> with TickerProviderStateMixin {
       _rate(_swipeGrade);
     } else if (k == LogicalKeyboardKey.keyZ) {
       _undo();
+    } else if (k == LogicalKeyboardKey.keyR) {
+      _listen();
     } else if (k == LogicalKeyboardKey.escape) {
       Navigator.pop(context);
     } else {
@@ -297,7 +305,7 @@ class _ReviewPageState extends State<ReviewPage> with TickerProviderStateMixin {
                 transform: Matrix4.identity()
                   ..setEntry(3, 2, 0.0015)
                   ..rotateY((t < 0.5 ? t : t - 1) * pi),
-                child: _CardView(_cur!.note, _lang(_cur!.note), revealed: face),
+                child: _CardView(_cur!.note, _lang(_cur!.note), revealed: face, onListen: _listen),
               ),
             ),
           );
@@ -428,10 +436,11 @@ class RubyText extends StatelessWidget {
 }
 
 class _CardView extends StatelessWidget {
-  const _CardView(this.n, this.lang, {required this.revealed});
+  const _CardView(this.n, this.lang, {required this.revealed, required this.onListen});
   final Note n;
   final String lang;
   final bool revealed;
+  final VoidCallback onListen;
 
   @override
   Widget build(BuildContext context) {
@@ -452,8 +461,14 @@ class _CardView extends StatelessWidget {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             RubyText(n.term, n.pronunciation, lang, size: (wide ? 72 : 56) * prefNum('cardScale', 1), showRuby: revealed),
             if (revealed) ...[
+              const SizedBox(height: 6),
+              IconButton(
+                tooltip: 'Listen again (R)',
+                icon: const Icon(Icons.volume_up_outlined, color: C.text2, size: 26),
+                onPressed: onListen,
+              ),
               if (n.meaning.isNotEmpty) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 6),
                 Text(n.meaning, style: ts(22, color: C.accent), textAlign: TextAlign.center),
               ],
               if (n.explanation.isNotEmpty || n.example.isNotEmpty)

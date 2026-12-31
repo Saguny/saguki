@@ -21,7 +21,7 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
 #plant ellipse{transition:fill 1s}
 .drop{animation:drop 1.1s ease-in forwards;opacity:0}
 @keyframes drop{0%{opacity:0;transform:translateY(-14px)}20%{opacity:.9}100%{opacity:0;transform:translateY(16px)}}
-#sbtn{position:fixed;z-index:3;top:16px;right:52px;padding:6px 8px;font-size:12px;color:var(--text3);cursor:pointer}
+#sbtn{position:fixed;z-index:3;top:48px;right:10px;padding:6px 8px;font-size:12px;color:var(--text3);cursor:pointer}
 #bubble{position:fixed;left:50%;top:104px;transform:translate(-50%,6px);max-width:min(78vw,320px);padding:10px 14px;border-radius:14px;background:rgba(30,28,38,.92);border:1px solid var(--border);font-size:15px;line-height:1.35;text-align:center;opacity:0;transition:opacity .25s,transform .25s;pointer-events:none}
 #bubble.on{opacity:1;transform:translate(-50%,0);pointer-events:auto;cursor:pointer}
 #bubble .zh{font-size:17px;font-family:Inter,"Noto Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif}
@@ -31,6 +31,7 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
 #bubble .chips button{font:inherit;font-size:13px;padding:6px 10px;border-radius:10px;border:1px solid var(--border);background:var(--s3);color:var(--text);cursor:pointer}
 #bubble .chips button.ok{background:var(--accentC);color:var(--accent);border-color:var(--accent)}
 #mute{position:fixed;z-index:3;top:12px;right:10px;width:36px;height:36px;display:grid;place-items:center;color:var(--text3);cursor:pointer}
+#lang{position:fixed;z-index:3;top:18px;right:48px;height:24px;padding:0 9px;display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--text3);border:1px solid var(--border);border-radius:12px;cursor:pointer}
 #mute svg{width:20px;height:20px}#mute .x{display:none}#mute.off .x{display:inline}#mute.off .w{display:none}
 #zz{position:fixed;font-weight:600;color:var(--accent);opacity:0;pointer-events:none;transition:opacity 1s}
 #zz span{position:absolute;animation:zz 3s infinite ease-out;opacity:0}
@@ -62,6 +63,7 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
 <script src="lib/pixi.min.js"></script><!-- pixi.js 6.5.10 -->
 <script src="lib/cubism4.min.js"></script><!-- pixi-live2d-display 0.4.0 -->
 <script src="lines.js"></script>
+<script src="lines_ru.js"></script>
 </head><body>
 <div id="stage"></div><div id="glow"></div><div id="fade"></div>
 <div id="note"><div id="noteBig"></div><div id="noteSmall"></div></div>
@@ -97,6 +99,7 @@ html,body{margin:0;height:100%;background:var(--bg);overflow:hidden;font-family:
   <path d="M50 128h20" stroke="#000" stroke-opacity=".6" stroke-width="2"/>
 </svg>
 <div id="sbtn">sim</div>
+<div id="lang" title="Language"></div>
 <div id="mute" title="Voice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="w" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/><path class="x" d="m16 9 6 6m0-6-6 6"/></svg></div>
 <div class="sheet" id="wsheet"><div class="grab"></div><h3>Her closet</h3><p id="close"></p><div id="wgrid"></div></div>
 <div class="sheet" id="ssheet"><div class="grab"></div><h3>Simulate study state</h3><div id="sim"></div></div>
@@ -155,15 +158,22 @@ function pick(pool) {
   return [pool, i];
 }
 const line = md => pick(md === 'sleepy' && !S.due ? 'nothingDue' : md);
-const HOLE = /\{(?:(due|today|days|hour|did|yday)([张天点])|(word))\}/g, SILENT = /[♡♪～~…！？!?。，、,.「」\s]/g;
+// the language she speaks: lines_ru.js has the same pools in the same order; the English always comes from lines.js
+let lang = store.lang ?? 'zh';
+const text = (pool, i) => lang === 'ru' ? LINES_RU[pool][i] : LINES[pool][i][0];
+const RU = { 张: ['карточка', 'карточки', 'карточек'], 天: ['день', 'дня', 'дней'], 点: ['час', 'часа', 'часов'] };
+// 5张 or "5 карточек": same as counted() in tool/zero_voice.py and zero_lines.dart
+const counted = (n, u) => lang !== 'ru' ? n + u
+  : `${n} ${RU[u][n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : 2]}`;
+const HOLE = /\{(?:(due|today|days|hour|did|yday)([张天点])|(word))\}/g, SILENT = /[♡♪～~…！？!?。，、,.「」«»\s]/g;
 const UNIT = { 张: ['zhang', 999], 天: ['tian', 99], 点: ['dian', 23] };
 const val = k => ({ due: S.due, today: S.today, days: S.missed, hour: S.hour, did, yday: yday(), word: word?.t ?? '', mean: word?.m ?? '' })[k];
 let did = 0; // reviews you did while she wasn't looking
 let word = null; // {t: term, m: meaning}: the studied word a {word} line is about
 function render([pool, i]) {
-  const [zh, en] = LINES[pool][i];
+  const en = LINES[pool][i][1];
   return {
-    zh: zh.replace(HOLE, (_, k, u, w) => w ? val('word') : val(k) + u),
+    zh: text(pool, i).replace(HOLE, (_, k, u, w) => w ? val('word') : counted(val(k), u)),
     en: en.replace(/\{(due|today|days|hour|did|yday|word|mean)\}/g, (_, k) => val(k).toLocaleString()),
   };
 }
@@ -171,13 +181,13 @@ function render([pool, i]) {
 function wordClip(s) { let h = 0x811c9dc5; for (const c of s) h = Math.imul(h ^ c.codePointAt(0), 16777619) >>> 0; return `voice/w_${h.toString(16).padStart(8, '0')}.mp3`; }
 // the clips that say a line, in order: must match the split in tool/zero_voice.py
 function voiceClips([pool, i]) {
-  const zh = LINES[pool][i][0], urls = [];
+  const zh = text(pool, i), dir = lang === 'ru' ? 'voice/ru/' : 'voice/', urls = [];
   let k = 0, from = 0;
-  const part = text => { if (text.replace(SILENT, '')) urls.push(`voice/${pool}_${i}_${k}.mp3`); k++; };
+  const part = s => { if (s.replace(SILENT, '')) urls.push(`${dir}${pool}_${i}_${k}.mp3`); k++; };
   for (const m of zh.matchAll(HOLE)) {
     part(zh.slice(from, m.index));
     if (m[3]) urls.push(wordClip(val('word'))); // a word that isn't in a starter deck has no clip: skipped
-    else { const [name, max] = UNIT[m[2]], n = val(m[1]); urls.push(`voice/${name}_${n > max ? 'many' : n}.mp3`); }
+    else { const [name, max] = UNIT[m[2]], n = val(m[1]); urls.push(`${dir}${name}_${n > max ? 'many' : n}.mp3`); }
     from = m.index + m[0].length;
   }
   part(zh.slice(from));
@@ -328,8 +338,8 @@ function askPromise() {
   if (store.askedDay === d || !active || R.talk || caught || !['happy', 'proud'].includes(mood())) return;
   store.askedDay = d; save();
   say(['promiseAsk', 0], 3.5, [
-    ['约好了', 'promise', () => { store.promise = d; save(); R.heart = 2.5; R.blush = 2.5; say(pick('promiseYes')); }],
-    ['不一定', 'maybe', () => { R.huff = 1.5; say(pick('promiseNo'), 2); }],
+    [lang === 'ru' ? 'Обещаю' : '约好了', 'promise', () => { store.promise = d; save(); R.heart = 2.5; R.blush = 2.5; say(pick('promiseYes')); }],
+    [lang === 'ru' ? 'Не знаю' : '不一定', 'maybe', () => { R.huff = 1.5; say(pick('promiseNo'), 2); }],
   ]);
 }
 // a pop quiz on a word you studied: pick its meaning from three. Twice a day at most, nothing goes in your reviews.
@@ -573,12 +583,12 @@ const hideBubble = s => { clearTimeout(bubbleTimer); bubbleTimer = setTimeout(()
 // [label zh, label en, onTap]: buttons under her line (a promise, a quiz); the bubble stays up until you answer
 function say(ln, secs = 3.5, chips) { // resolves to how long she talks
   if (!active || !LINES[ln?.[0]]?.[ln[1]]) return Promise.resolve(0); // hidden tab: the app still pushes state, she stays quiet
-  const { zh, en } = render(ln), b = bubble, key = ln[0] + '_' + ln[1];
+  const { zh, en } = render(ln), b = bubble, key = (lang === 'ru' ? 'ru_' : '') + ln[0] + '_' + ln[1];
   const heard = store.heard ??= {};
   b.innerHTML = '<div class="zh"></div><div class="en"></div>';
   b.firstChild.textContent = zh; b.lastChild.textContent = en; b.classList.add('on');
   // the English fades out once you've heard a line 3 times: listen first, tap the bubble to peek
-  if (/\p{Script=Han}/u.test(zh) && (heard[key] ?? 0) >= 3) b.lastChild.classList.add('hide');
+  if (/[\p{Script=Han}\p{Script=Cyrillic}]/u.test(zh) && (heard[key] ?? 0) >= 3) b.lastChild.classList.add('hide');
   heard[key] = (heard[key] ?? 0) + 1; save();
   said = ln;
   if (chips) {
@@ -602,7 +612,7 @@ bubble.onclick = () => { // peek at the English and hear it again
   hideBubble(bubble.querySelector('.chips button:not(:disabled)') ? 15 : 4);
 };
 
-// ---------- voice: Xiaoyi clips (voice/, made by tool/zero_voice.py) played back to back ----------
+// ---------- voice: her clips (voice/ Chinese, voice/ru/ Russian, made by tool/zero_voice.py) played back to back ----------
 let actx, analyser, levels, playing = [], speakId = 0, muted = !!store.muted, mouth = 0;
 const buffers = {};
 function audio() {
@@ -655,6 +665,21 @@ muteBtn.classList.toggle('off', muted);
 muteBtn.onclick = () => {
   muted = !muted; store.muted = muted; save(); muteBtn.classList.toggle('off', muted);
   if (muted) speak([]); else say(pick('pat'), 1.8);
+};
+
+// the pill next to it: Chinese or Russian. The app keeps the choice (her reminders use it too) and sends it back in zeroState().
+const langBtn = document.getElementById('lang');
+function setLang(l) {
+  const changed = l !== lang;
+  lang = store.lang = l; save(); langBtn.textContent = l === 'ru' ? 'Русский' : '中文';
+  if (changed) { speak([]); said = null; bubble.classList.remove('on'); }
+  return changed;
+}
+setLang(lang);
+langBtn.onclick = () => {
+  setLang(lang === 'ru' ? 'zh' : 'ru');
+  window.flutter_inappwebview?.callHandler('zeroLang', lang);
+  if (!caught) say(line(mood()));
 };
 
 // ---------- touch ----------
@@ -841,6 +866,7 @@ for (const [b, s] of Object.entries(sheets)) document.getElementById(b).onclick 
 window.zeroState = st => {
   const first = !greeted, before = mood();
   Object.assign(S, st);
+  if (st.lang) setLang(st.lang);
   if (st.accent) document.documentElement.style.setProperty('--accent', st.accent);
   forgiven = !!S.day && store.forgiven === S.day;
   const d = dayKey(), dy = store.days ??= {};
